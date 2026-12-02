@@ -18,6 +18,28 @@ the open bootloader validates the image by CRC, not against a fixed public key. 
 bootloader rejects any application version that isn't higher than the one installed, the
 script bumps `firmware/dist/app-version` on every run.
 
+## nice!nano, nRFnano and other UF2 boards
+
+The nice!nano v2 ships with the Adafruit nRF52 UF2 bootloader and SoftDevice S140 6.1.1
+instead of Nordic's open bootloader. The DFU package above does not work on it. Build a
+UF2 file instead. The same file runs on Badger'd's [nRFnano](https://badgerd.nl/nrfnano/),
+which has the nice!nano pinout and a UF2 bootloader.
+
+```
+tools/build-nicenano-uf2.sh --docker   # or without --docker if west is on PATH
+```
+
+The script builds for `adafruit_feather_nrf52840/nrf52840/uf2`, which has the same
+bootloader and flash layout, and applies `nice_nano.overlay` and `nice_nano.conf` on top.
+The app links at `0x26000`, above the SoftDevice. To flash, double-tap the reset button so
+the bootloader drive mounts, `NICENANO` on the nice!nano, then copy `firmware/build-nicenano/zephyr/zephyr.uf2` onto it.
+
+For later updates the reset button is optional. Opening the serial port at 1200 baud puts
+the board back into the UF2 bootloader. In UF2 builds the trigger writes `0x57` to GPREGRET,
+which is the Adafruit bootloader's UF2 mode, and skips the P0.19 pin reset that only the
+nRF52840 Dongle has wired. The nice!nano has one LED, on P0.15, so all three status LEDs
+map to it. The flasher app does not support UF2 boards yet.
+
 ## Source layout
 
 | File | What it does |

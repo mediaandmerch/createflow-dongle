@@ -1,0 +1,41 @@
+/*
+ * nice!nano v2 and Badger'd nRFnano, built on the adafruit_feather_nrf52840/nrf52840/uf2 board.
+ *
+ * Both boards run the Adafruit nRF52 UF2 bootloader with S140 6.1.1, so the Feather's UF2
+ * partition layout fits: the app starts at 0x26000 and the bootloader at 0xF4000.
+ * The nice!nano has one blue LED on P0.15. It has no QSPI flash, and nothing is wired to
+ * the pins the Feather uses for I2C, SPI and UART.
+ */
+/ {
+	aliases {
+		led0 = &nn_led;
+		led1 = &nn_led;
+		led3 = &nn_led;
+	};
+
+	leds {
+		nn_led: nn_led {
+			gpios = <&gpio0 15 GPIO_ACTIVE_HIGH>;
+			label = "Blue LED";
+		};
+	};
+};
+
+/delete-node/ &led0;
+/delete-node/ &led1;
+
+&qspi {
+	status = "disabled";
+};
+
+&i2c0 {
+	status = "disabled";
+};
+
+&spi1 {
+	status = "disabled";
+};
+
+&uart0 {
+	status = "disabled";
+};
