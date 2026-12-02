@@ -18,9 +18,15 @@
 
 LOG_MODULE_REGISTER(dfu_trigger, LOG_LEVEL_INF);
 
+#if defined(CONFIG_BUILD_OUTPUT_UF2)
+/* Adafruit nRF52 bootloader (nice!nano, Feather): 0x57 is DFU_MAGIC_UF2_RESET, which brings up
+ * the UF2 drive. 0xB1 would start BLE DFU there instead. */
+#define BOOTLOADER_DFU_START 0x57
+#else
 /* Nordic's open bootloader enters DFU when it finds this value in GPREGRET
  * (BOOTLOADER_DFU_START in the nRF5 SDK). The register survives any reset but power loss. */
 #define BOOTLOADER_DFU_START 0xB1
+#endif
 
 /* On the nRF52840 dongle (PCA10059 and clones) P0.19 is wired to the RESET line. Driving
  * it low produces a real pin reset, which the bootloader also treats as "enter DFU". */
@@ -39,8 +45,10 @@ static void reboot_into_bootloader(void)
 
 	/* Pin reset first; if a clone does not route P0.19, the plain reboot below still
 	 * gets there because GPREGRET survives both. */
+#if !defined(CONFIG_BUILD_OUTPUT_UF2)
 	nrf_gpio_cfg_output(SELF_PINRESET_PIN);
 	nrf_gpio_pin_clear(SELF_PINRESET_PIN);
+#endif
 
 	k_msleep(50);
 	sys_reboot(SYS_REBOOT_COLD);
