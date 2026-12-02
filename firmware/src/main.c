@@ -300,6 +300,54 @@ static void forget_stale_peer(struct k_work *work)
 
 static K_WORK_DEFINE(forget_work, forget_stale_peer);
 
+/* --- Settings left by other firmware ---
+ * Boards such as the nice!nano often ran ZMK before, and ZMK keeps its bonds in the same
+ * settings partition under the same "bt/" keys. With CONFIG_BT_MAX_PAIRED=1, a leftover bond
+ * fills the only slot and every new pairing fails with -ENOMEM. A missing "cf/init" key means
+ * this firmware has never run here, so the bonds are cleared once. */
+static bool settings_ours;
+
+static int cf_settings_set(const char *name, size_t len, settings_read_cb read_cb,
+			   void *cb_arg)
+{
+	ARG_UNUSED(len); ARG_UNUSED(read_cb); ARG_UNUSED(cb_arg);
+	if (settings_name_steq(name, "init", NULL)) {
+		settings_ours = true;
+	}
+	return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(cf, "cf", NULL, cf_settings_set, NULL, NULL);
+
+static void clear_foreign_bonds(void)
+{
+	if (settings_ours) {
+		return;
+	}
+	LOG_WRN("settings were written by other firmware, clearing their bonds");
+	int err = bt_unpair(BT_ID_DEFAULT, NULL);
+
+	if (err) {
+		LOG_ERR("clearing bonds failed: %d", err);
+		return;
+	}
+	uint8_t marker = 1;
+
+	err = settings_save_one("cf/init", &marker, sizeof(marker));
+	if (err) {
+		LOG_ERR("saving the settings marker failed: %d", err);
+	}
+}
+
+static void log_bond(const struct bt_bond_info *info, void *user_data)
+{
+	ARG_UNUSED(user_data);
+	char addr[BT_ADDR_LE_STR_LEN];
+
+	bt_addr_le_to_str(&info->addr, addr, sizeof(addr));
+	LOG_INF("stored bond: %s", addr);
+}
+
 /* --- Connection --- */
 
 static void connected(struct bt_conn *conn, uint8_t err)
@@ -311,8 +359,10 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	}
 	stats.connections++;
 	LOG_INF("connected, requesting encryption");
-	if (bt_conn_set_security(conn, BT_SECURITY_L2)) {
-		LOG_WRN("security request failed");
+	int sec_err = bt_conn_set_security(conn, BT_SECURITY_L2);
+
+	if (sec_err) {
+		LOG_WRN("security request failed: %d", sec_err);
 	}
 }
 
@@ -414,6 +464,8 @@ int main(void)
 		return 0;
 	}
 	settings_load();   /* restore the bond */
+	clear_foreign_bonds();
+	bt_foreach_bond(BT_ID_DEFAULT, log_bond, NULL);
 	if (scan_setup()) {
 		return 0;
 	}
